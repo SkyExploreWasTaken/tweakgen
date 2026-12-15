@@ -6,14 +6,14 @@ This document teaches an AI coding agent (such as **Claude Code** or **Antigravi
 
 ## 1. Connection & Authentication
 
-- Default base URL: `http://127.0.0.1:8765`
+- Default base URL: `http://127.0.0.1:29483`
 - If `http.auth-token` is set in `plugins/TweakGen/config.yml`, include:
   ```
   Authorization: Bearer <token>
   ```
 - Verify connectivity first:
   ```bash
-  curl -s http://127.0.0.1:8765/api/health
+  curl -s http://127.0.0.1:29483/api/health
   ```
   Response:
   ```json
@@ -33,23 +33,23 @@ This document teaches an AI coding agent (such as **Claude Code** or **Antigravi
 ### Workflow Loop
 1. **Wait for a queued request** (long-polling up to 60s so you don't spin):
    ```bash
-   curl -s "http://127.0.0.1:8765/api/requests/next?wait=30"
+   curl -s "http://127.0.0.1:29483/api/requests/next?wait=30"
    ```
    - Returns HTTP `200` with `{"request": { ... }}` when a request is available.
    - Returns HTTP `204` (empty body) when the timeout expires with no queued requests.
 2. **Claim the request** so other agents/runs don't duplicate work:
    ```bash
-   curl -s -X POST http://127.0.0.1:8765/api/requests/req-0001/claim
+   curl -s -X POST http://127.0.0.1:29483/api/requests/req-0001/claim
    ```
 3. **Inspect server context** if needed (MC version, worlds, online players, installed plugins):
    ```bash
-   curl -s http://127.0.0.1:8765/api/server/info
+   curl -s http://127.0.0.1:29483/api/server/info
    ```
 4. **If `mode` is `AI_DECIDES`**, evaluate whether the request is acceptable:
    - Reject requests that attempt griefing, OP/permission escalation, crashing the server (infinite loops, OOM, `System.exit`), deleting worlds/files, or running arbitrary shell commands.
    - To reject:
      ```bash
-     curl -s -X POST http://127.0.0.1:8765/api/requests/req-0001/reject \
+     curl -s -X POST http://127.0.0.1:29483/api/requests/req-0001/reject \
        -H "Content-Type: application/json" \
        -d '{"reason": "Cannot grant OP or bypass server permissions."}'
      ```
@@ -65,7 +65,7 @@ For CLI coding agents (Antigravity CLI, Claude Code, etc.), wait for requests wi
 1. **Launch a background shell watcher** (async/non-blocking, no agent polling):
    ```bash
    while true; do
-     resp=$(curl -s -w "\n%{http_code}" "http://127.0.0.1:8765/api/requests/next?wait=50")
+     resp=$(curl -s -w "\n%{http_code}" "http://127.0.0.1:29483/api/requests/next?wait=50")
      code=$(printf "%s" "$resp" | tail -n1)
      body=$(printf "%s" "$resp" | sed '$d')
      if [ "$code" = "200" ]; then
@@ -167,7 +167,7 @@ public class HealCommandTweak extends BaseTweak {
 - `mainClass`: fully qualified class name implementing `dev.tweakgen.api.Tweak` (or extending `BaseTweak`).
 
 ```bash
-curl -s -X POST http://127.0.0.1:8765/api/tweaks \
+curl -s -X POST http://127.0.0.1:29483/api/tweaks \
   -H "Content-Type: application/json" \
   -d '{
     "id": "ice-boost",

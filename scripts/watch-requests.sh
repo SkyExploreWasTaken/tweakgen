@@ -4,7 +4,7 @@
 
 set -u
 
-URL="${TWEAKGEN_URL:-http://127.0.0.1:8765}"
+URL="${TWEAKGEN_URL:-http://127.0.0.1:29483}"
 WAIT="${TWEAKGEN_WAIT:-50}"
 AUTH_HEADER=()
 if [ -n "${TWEAKGEN_TOKEN:-}" ]; then

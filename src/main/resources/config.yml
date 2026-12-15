@@ -21,7 +21,7 @@ max-active-tweaks: 50
 http:
   enabled: true
   host: "127.0.0.1"
-  port: 8765
+  port: 29483
   # Optional bearer token. Leave empty for localhost-only no-auth.
   # Strongly recommended if binding to 0.0.0.0!
   auth-token: ""

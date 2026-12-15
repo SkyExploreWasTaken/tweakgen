@@ -85,7 +85,7 @@ public class TweakGenPlugin extends JavaPlugin implements TweakHttpServer.Server
 
         if (getConfig().getBoolean("http.enabled", true)) {
             String host = getConfig().getString("http.host", "127.0.0.1");
-            int port = getConfig().getInt("http.port", 8765);
+            int port = getConfig().getInt("http.port", 29483);
             String token = getConfig().getString("http.auth-token", "");
             boolean requireLoadApproval = getConfig().getBoolean("require-load-approval", false);
             httpServer = new TweakHttpServer(
