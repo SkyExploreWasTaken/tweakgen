@@ -1,0 +1,38 @@
+# TweakGen Configuration (GPL-3.0-or-later)
+
+# Request & approval mode:
+#   EVERYONE          - Any player can request tweaks; queued immediately for AI, auto-loaded on submission.
+#   OPS_ONLY          - Only server OPs can request tweaks; queued immediately, auto-loaded.
+#   ADMIN_APPROVED    - Anyone can request; OPs' requests are auto-approved, non-OPs require /tweak approve <id>.
+#   AI_DECIDES        - Anyone can request; AI evaluates safety/acceptability and may fulfill or reject.
+#   PERMISSION_AND_OPS- Players with 'tweakgen.request' or OPs can request; queued immediately, auto-loaded.
+mode: ADMIN_APPROVED
+
+# If true, even after a tweak is compiled by the AI, non-OP requests require /tweak approve-load <id>
+# before enabling. Useful if you want to inspect generated code before it runs.
+require-load-approval: false
+
+# Cooldown in seconds between /tweak request commands per non-OP player.
+request-cooldown-seconds: 30
+
+# Maximum number of active tweaks allowed simultaneously (0 = unlimited).
+max-active-tweaks: 50
+
+http:
+  enabled: true
+  host: "127.0.0.1"
+  port: 8765
+  # Optional bearer token. Leave empty for localhost-only no-auth.
+  # Strongly recommended if binding to 0.0.0.0!
+  auth-token: ""
+
+compiler:
+  # Optional explicit path to javac if the server JVM is a JRE instead of a JDK.
+  # Leave empty to use ToolProvider.getSystemJavaCompiler() (recommended).
+  javac-path: ""
+  # Extra classpath entries if tweaks need external plugin JARs.
+  extra-classpath: []
+
+logging:
+  # Number of recent server/tweak log lines retained in memory for GET /api/server/logs
+  ring-buffer-size: 200

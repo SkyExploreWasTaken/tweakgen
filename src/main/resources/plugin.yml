@@ -1,0 +1,19 @@
+name: TweakGen
+version: 1.0.0
+main: dev.tweakgen.TweakGenPlugin
+api-version: '1.21'
+description: AI-powered hot-loadable server tweak manager for Paper/Purpur
+authors:
+  - TweakGen
+commands:
+  tweak:
+    description: Request, manage, and approve AI-generated server tweaks
+    aliases: [tg]
+    usage: /tweak <request|status|list|enable|disable|unload|delete|rollback|approve|deny|mode|reload>
+permissions:
+  tweakgen.request:
+    description: Allows requesting tweaks in PERMISSION_AND_OPS mode
+    default: op
+  tweakgen.admin:
+    description: Allows approving, denying, unloading, rolling back tweaks and changing modes
+    default: op

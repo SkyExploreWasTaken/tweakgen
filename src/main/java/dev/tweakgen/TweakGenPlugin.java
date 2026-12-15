@@ -1,0 +1,180 @@
+/*
+ * TweakGen - AI-powered hot-loadable server tweak manager
+ * Copyright (C) 2026 TweakGen Contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package dev.tweakgen;
+
+import dev.tweakgen.command.TweakCommand;
+import dev.tweakgen.http.LogBufferHandler;
+import dev.tweakgen.http.TweakHttpServer;
+import dev.tweakgen.request.RequestManager;
+import dev.tweakgen.request.TweakMode;
+import dev.tweakgen.runtime.TweakCompiler;
+import dev.tweakgen.runtime.TweakManager;
+import org.bukkit.Bukkit;
+import org.bukkit.World;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.logging.Level;
+
+/**
+ * Main Paper/Purpur plugin entry point for TweakGen.
+ */
+public class TweakGenPlugin extends JavaPlugin implements TweakHttpServer.ServerBridge {
+
+    private LogBufferHandler logBuffer;
+    private TweakManager tweakManager;
+    private RequestManager requestManager;
+    private TweakHttpServer httpServer;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+
+        int ringSize = getConfig().getInt("logging.ring-buffer-size", 200);
+        logBuffer = new LogBufferHandler(ringSize);
+        getLogger().addHandler(logBuffer);
+
+        Path dataDir = getDataFolder().toPath();
+        List<String> extraCp = getConfig().getStringList("compiler.extra-classpath");
+        String javacPath = getConfig().getString("compiler.javac-path", "");
+        TweakCompiler compiler = new TweakCompiler(extraCp, javacPath);
+
+        int maxTweaks = getConfig().getInt("max-active-tweaks", 50);
+        tweakManager = new TweakManager(
+                this,
+                getLogger(),
+                dataDir.resolve("tweaks"),
+                compiler,
+                this::runOnMainThread,
+                maxTweaks
+        );
+
+        TweakMode mode = TweakMode.parse(getConfig().getString("mode", "ADMIN_APPROVED"));
+        if (mode == null) {
+            mode = TweakMode.ADMIN_APPROVED;
+        }
+        int cooldown = getConfig().getInt("request-cooldown-seconds", 30);
+        requestManager = new RequestManager(dataDir.resolve("requests.json"), getLogger(), mode, cooldown);
+
+        try {
+            requestManager.load();
+            tweakManager.initAndLoadAll();
+        } catch (IOException e) {
+            getLogger().log(Level.SEVERE, "Failed to initialize TweakGen state", e);
+        }
+
+        PluginCommand cmd = getCommand("tweak");
+        if (cmd != null) {
+            TweakCommand handler = new TweakCommand(this, tweakManager, requestManager);
+            cmd.setExecutor(handler);
+            cmd.setTabCompleter(handler);
+        }
+
+        if (getConfig().getBoolean("http.enabled", true)) {
+            String host = getConfig().getString("http.host", "127.0.0.1");
+            int port = getConfig().getInt("http.port", 8765);
+            String token = getConfig().getString("http.auth-token", "");
+            boolean requireLoadApproval = getConfig().getBoolean("require-load-approval", false);
+            httpServer = new TweakHttpServer(
+                    host, port, token, requireLoadApproval,
+                    tweakManager, requestManager, logBuffer, this, getLogger()
+            );
+            try {
+                httpServer.start();
+            } catch (IOException e) {
+                getLogger().log(Level.SEVERE, "Failed to start TweakGen HTTP server on " + host + ":" + port, e);
+            }
+        }
+
+        getLogger().info("TweakGen enabled in mode " + requestManager.getMode().name());
+    }
+
+    @Override
+    public void onDisable() {
+        if (httpServer != null) {
+            httpServer.stop();
+            httpServer = null;
+        }
+        if (tweakManager != null) {
+            tweakManager.unloadAll();
+        }
+        if (logBuffer != null) {
+            getLogger().removeHandler(logBuffer);
+        }
+    }
+
+    public void reloadPluginConfig() {
+        reloadConfig();
+        TweakMode mode = TweakMode.parse(getConfig().getString("mode", "ADMIN_APPROVED"));
+        if (mode != null) {
+            requestManager.setMode(mode);
+        }
+        requestManager.setCooldownSeconds(getConfig().getInt("request-cooldown-seconds", 30));
+        if (httpServer != null) {
+            httpServer.setRequireLoadApproval(getConfig().getBoolean("require-load-approval", false));
+        }
+    }
+
+    private <T> T runOnMainThread(java.util.concurrent.Callable<T> task) throws Exception {
+        if (Bukkit.isPrimaryThread()) {
+            return task.call();
+        }
+        try {
+            return Bukkit.getScheduler().callSyncMethod(this, task).get();
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof Exception ex) {
+                throw ex;
+            }
+            throw new RuntimeException(e.getCause());
+        }
+    }
+
+    @Override
+    public Map<String, Object> getServerInfo() {
+        try {
+            return runOnMainThread(() -> {
+                Map<String, Object> info = new LinkedHashMap<>();
+                info.put("serverName", Bukkit.getName());
+                info.put("version", Bukkit.getVersion());
+                info.put("minecraftVersion", Bukkit.getMinecraftVersion());
+                info.put("onlinePlayers", Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
+                info.put("worlds", Bukkit.getWorlds().stream().map(World::getName).toList());
+                info.put("plugins", Arrays.stream(Bukkit.getPluginManager().getPlugins()).map(Plugin::getName).toList());
+                return info;
+            });
+        } catch (Exception e) {
+            return Map.of("error", e.getMessage());
+        }
+    }
+
+    @Override
+    public void notifyPlayer(String playerUuid, String message) {
+        if (playerUuid == null || "CONSOLE".equals(playerUuid)) {
+            getLogger().info(message);
+            return;
+        }
+        try {
+            UUID uuid = UUID.fromString(playerUuid);
+            Bukkit.getScheduler().runTask(this, () -> {
+                Player p = Bukkit.getPlayer(uuid);
+                if (p != null && p.isOnline()) {
+                    p.sendMessage(message);
+                }
+            });
+        } catch (IllegalArgumentException ignored) {
+        }
+    }
+}
