@@ -56,6 +56,7 @@ Run unit tests:
 | Command | Permission | Description |
 |---|---|---|
 | `/tweak request <prompt>` | Depends on `mode` | Submit a tweak request to the AI |
+| `/tweak book [submit]` | Depends on `mode` | Get a Book & Quill to write multi-page requests (sign to submit) |
 | `/tweak status [id]` | Any | Check status of recent requests or a specific request |
 | `/tweak list` | Any | List installed tweaks and their state |
 | `/tweak info <id>` | Any | Show tweak metadata, version, and author |

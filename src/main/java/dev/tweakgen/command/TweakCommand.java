@@ -30,9 +30,9 @@ import java.util.Optional;
  */
 public class TweakCommand implements CommandExecutor, TabCompleter {
 
-    private static final List<String> PLAYER_SUBS = List.of("request", "status", "list", "info");
+    private static final List<String> PLAYER_SUBS = List.of("request", "book", "status", "list", "info");
     private static final List<String> ADMIN_SUBS = List.of(
-            "request", "status", "list", "info", "gui", "config", "enable", "disable", "unload",
+            "request", "book", "status", "list", "info", "gui", "config", "enable", "disable", "unload",
             "delete", "rollback", "approve", "approve-load", "deny", "mode", "reload"
     );
 
@@ -40,12 +40,14 @@ public class TweakCommand implements CommandExecutor, TabCompleter {
     private final TweakManager tweakManager;
     private final RequestManager requestManager;
     private final TweakGui gui;
+    private final BookRequestListener bookListener;
 
-    public TweakCommand(TweakGenPlugin plugin, TweakManager tweakManager, RequestManager requestManager, TweakGui gui) {
+    public TweakCommand(TweakGenPlugin plugin, TweakManager tweakManager, RequestManager requestManager, TweakGui gui, BookRequestListener bookListener) {
         this.plugin = plugin;
         this.tweakManager = tweakManager;
         this.requestManager = requestManager;
         this.gui = gui;
+        this.bookListener = bookListener;
     }
 
     @Override
@@ -58,6 +60,7 @@ public class TweakCommand implements CommandExecutor, TabCompleter {
         String sub = args[0].toLowerCase();
         switch (sub) {
             case "request" -> handleRequest(sender, args);
+            case "book" -> handleBook(sender, args);
             case "status" -> handleStatus(sender, args);
             case "list" -> handleList(sender);
             case "info" -> handleInfo(sender, args);
@@ -74,6 +77,25 @@ public class TweakCommand implements CommandExecutor, TabCompleter {
             default -> sendUsage(sender);
         }
         return true;
+    }
+
+    private void handleBook(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("§c[TweakGen] Only players can use the request book.");
+            return;
+        }
+        boolean isOp = player.isOp();
+        boolean hasPerm = player.hasPermission("tweakgen.request");
+        TweakMode mode = requestManager.getMode();
+        if (!mode.canSubmit(isOp, hasPerm)) {
+            sender.sendMessage("§c[TweakGen] You do not have permission to request tweaks in mode " + mode.name() + ".");
+            return;
+        }
+        if (args.length >= 2 && "submit".equalsIgnoreCase(args[1])) {
+            bookListener.submitHeldBook(player);
+        } else {
+            bookListener.giveRequestBook(player);
+        }
     }
 
     private void handleRequest(CommandSender sender, String[] args) {
@@ -337,6 +359,7 @@ public class TweakCommand implements CommandExecutor, TabCompleter {
     private void sendUsage(CommandSender sender) {
         sender.sendMessage("§6[TweakGen] Commands:");
         sender.sendMessage("§f/tweak request <prompt> §7- Request a new tweak");
+        sender.sendMessage("§f/tweak book [submit] §7- Write a long request in a Book & Quill");
         sender.sendMessage("§f/tweak status [id] §7- View request status");
         sender.sendMessage("§f/tweak list §7- List installed tweaks");
         sender.sendMessage("§f/tweak info <id> §7- Show tweak details");
@@ -376,6 +399,9 @@ public class TweakCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2) {
             String sub = args[0].toLowerCase();
+            if ("book".equals(sub)) {
+                return List.of("submit").stream().filter(s -> s.startsWith(args[1].toLowerCase())).toList();
+            }
             if ("info".equals(sub) || (List.of("config", "enable", "disable", "unload", "delete", "rollback", "approve-load").contains(sub) && isAdmin)) {
                 return tweakManager.listMetas().stream().map(TweakMeta::getId)
                         .filter(id -> id.startsWith(args[1])).toList();

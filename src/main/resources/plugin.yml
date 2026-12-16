@@ -9,7 +9,7 @@ commands:
   tweak:
     description: Request, manage, and approve AI-generated server tweaks
     aliases: [tg]
-    usage: /tweak <request|status|list|enable|disable|unload|delete|rollback|approve|deny|mode|reload>
+    usage: /tweak <request|book|status|list|info|gui|config|enable|disable|unload|delete|rollback|approve|deny|mode|reload>
 permissions:
   tweakgen.request:
     description: Allows requesting tweaks in PERMISSION_AND_OPS mode

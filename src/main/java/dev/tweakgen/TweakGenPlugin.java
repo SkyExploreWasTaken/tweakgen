@@ -5,6 +5,7 @@
  */
 package dev.tweakgen;
 
+import dev.tweakgen.command.BookRequestListener;
 import dev.tweakgen.command.TweakCommand;
 import dev.tweakgen.command.TweakGui;
 import dev.tweakgen.http.LogBufferHandler;
@@ -114,9 +115,12 @@ public class TweakGenPlugin extends JavaPlugin implements TweakHttpServer.Server
         TweakGui gui = new TweakGui(this, tweakManager, requestManager);
         Bukkit.getPluginManager().registerEvents(gui, this);
 
+        BookRequestListener bookListener = new BookRequestListener(this, requestManager);
+        Bukkit.getPluginManager().registerEvents(bookListener, this);
+
         PluginCommand cmd = getCommand("tweak");
         if (cmd != null) {
-            TweakCommand handler = new TweakCommand(this, tweakManager, requestManager, gui);
+            TweakCommand handler = new TweakCommand(this, tweakManager, requestManager, gui, bookListener);
             cmd.setExecutor(handler);
             cmd.setTabCompleter(handler);
         }
