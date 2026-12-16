@@ -9,6 +9,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import dev.tweakgen.api.Tweak;
 import dev.tweakgen.api.TweakContext;
+import dev.tweakgen.security.TweakSecurityScanner;
+import dev.tweakgen.security.TweakWatchdog;
 import org.bukkit.plugin.Plugin;
 
 import java.io.IOException;
@@ -48,17 +50,34 @@ public class TweakManager {
     private final TweakCompiler compiler;
     private final SyncExecutor syncExecutor;
     private final int maxActiveTweaks;
+    private final TweakSecurityScanner securityScanner;
+    private final TweakWatchdog watchdog;
 
     private final Map<String, TweakMeta> metas = new ConcurrentHashMap<>();
     private final Map<String, LoadedTweak> loaded = new ConcurrentHashMap<>();
 
     public TweakManager(Plugin plugin, Logger logger, Path tweaksRoot, TweakCompiler compiler, SyncExecutor syncExecutor, int maxActiveTweaks) {
+        this(plugin, logger, tweaksRoot, compiler, syncExecutor, maxActiveTweaks, null, null);
+    }
+
+    public TweakManager(
+            Plugin plugin,
+            Logger logger,
+            Path tweaksRoot,
+            TweakCompiler compiler,
+            SyncExecutor syncExecutor,
+            int maxActiveTweaks,
+            TweakSecurityScanner securityScanner,
+            TweakWatchdog watchdog
+    ) {
         this.plugin = plugin;
         this.logger = Objects.requireNonNull(logger, "logger");
         this.tweaksRoot = Objects.requireNonNull(tweaksRoot, "tweaksRoot");
         this.compiler = Objects.requireNonNull(compiler, "compiler");
         this.syncExecutor = Objects.requireNonNull(syncExecutor, "syncExecutor");
         this.maxActiveTweaks = maxActiveTweaks;
+        this.securityScanner = securityScanner;
+        this.watchdog = watchdog;
     }
 
     public void initAndLoadAll() throws IOException {
@@ -111,6 +130,19 @@ public class TweakManager {
         if (!compileResult.success()) {
             deleteQuietly(versionDir);
             return TweakOperationResult.error("COMPILE_ERROR", existing, compileResult.errors(), compileResult.warnings());
+        }
+
+        if (securityScanner != null) {
+            try {
+                List<String> violations = securityScanner.scanDirectory(classesDir);
+                if (!violations.isEmpty()) {
+                    deleteQuietly(versionDir);
+                    return TweakOperationResult.error("SECURITY_VIOLATION", existing, violations, compileResult.warnings());
+                }
+            } catch (IOException e) {
+                deleteQuietly(versionDir);
+                return TweakOperationResult.error("SECURITY_SCAN_ERROR", existing, List.of(e.getMessage()), compileResult.warnings());
+            }
         }
 
         TweakMeta meta = existing != null ? existing : new TweakMeta(
@@ -306,8 +338,12 @@ public class TweakManager {
                 plugin,
                 meta.getId(),
                 logger,
-                tweaksRoot.resolve(meta.getId()).resolve("data")
+                tweaksRoot.resolve(meta.getId()).resolve("data"),
+                watchdog
         );
+        if (watchdog != null) {
+            watchdog.reset(meta.getId());
+        }
         try {
             Class<?> clazz = Class.forName(meta.getMainClass(), true, cl);
             if (!Tweak.class.isAssignableFrom(clazz)) {

@@ -5,6 +5,7 @@
  */
 package dev.tweakgen.api;
 
+import dev.tweakgen.security.TweakWatchdog;
 import org.bukkit.Bukkit;
 import org.bukkit.Keyed;
 import org.bukkit.NamespacedKey;
@@ -12,6 +13,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandMap;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
@@ -41,17 +43,24 @@ public class TweakContext {
     private final String tweakId;
     private final Logger logger;
     private final Path dataFolder;
+    private final TweakWatchdog watchdog;
 
+    private YamlConfiguration config;
     private final List<Listener> listeners = new ArrayList<>();
     private final List<BukkitTask> tasks = new ArrayList<>();
     private final List<Command> commands = new ArrayList<>();
     private final List<NamespacedKey> recipes = new ArrayList<>();
 
     public TweakContext(Plugin plugin, String tweakId, Logger logger, Path dataFolder) {
+        this(plugin, tweakId, logger, dataFolder, null);
+    }
+
+    public TweakContext(Plugin plugin, String tweakId, Logger logger, Path dataFolder, TweakWatchdog watchdog) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.tweakId = Objects.requireNonNull(tweakId, "tweakId");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.dataFolder = Objects.requireNonNull(dataFolder, "dataFolder");
+        this.watchdog = watchdog;
     }
 
     public Plugin getPlugin() {
@@ -73,6 +82,34 @@ public class TweakContext {
             logger.log(Level.WARNING, "Failed to create tweak data folder: " + dataFolder, e);
         }
         return dataFolder;
+    }
+
+    public YamlConfiguration getConfig() {
+        if (config == null) {
+            reloadConfig();
+        }
+        return config;
+    }
+
+    public void reloadConfig() {
+        Path cfgFile = getDataFolder().resolve("config.yml");
+        if (Files.isRegularFile(cfgFile)) {
+            config = YamlConfiguration.loadConfiguration(cfgFile.toFile());
+        } else {
+            config = new YamlConfiguration();
+        }
+    }
+
+    public void saveConfig() {
+        if (config == null) {
+            return;
+        }
+        Path cfgFile = getDataFolder().resolve("config.yml");
+        try {
+            config.save(cfgFile.toFile());
+        } catch (IOException e) {
+            logger.log(Level.WARNING, "Failed to save config.yml for tweak " + tweakId, e);
+        }
     }
 
     public NamespacedKey namespacedKey(String key) {
@@ -103,10 +140,11 @@ public class TweakContext {
         Objects.requireNonNull(executor, "executor");
         CommandMap commandMap = Bukkit.getCommandMap();
         String cleanName = name.toLowerCase().trim();
+        CommandExecutor guarded = watchdog != null ? watchdog.wrapCommand(tweakId, executor) : executor;
         Command dynamicCmd = new Command(cleanName) {
             @Override
             public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-                return executor.onCommand(sender, this, commandLabel, args);
+                return guarded.onCommand(sender, this, commandLabel, args);
             }
         };
         if (description != null) {
@@ -118,25 +156,29 @@ public class TweakContext {
     }
 
     public BukkitTask runTask(Runnable task) {
-        BukkitTask bt = Bukkit.getScheduler().runTask(plugin, task);
+        Runnable wrapped = watchdog != null ? watchdog.wrapTask(tweakId, task, true) : task;
+        BukkitTask bt = Bukkit.getScheduler().runTask(plugin, wrapped);
         tasks.add(bt);
         return bt;
     }
 
     public BukkitTask runTaskLater(Runnable task, long delayTicks) {
-        BukkitTask bt = Bukkit.getScheduler().runTaskLater(plugin, task, delayTicks);
+        Runnable wrapped = watchdog != null ? watchdog.wrapTask(tweakId, task, true) : task;
+        BukkitTask bt = Bukkit.getScheduler().runTaskLater(plugin, wrapped, delayTicks);
         tasks.add(bt);
         return bt;
     }
 
     public BukkitTask runTaskTimer(Runnable task, long delayTicks, long periodTicks) {
-        BukkitTask bt = Bukkit.getScheduler().runTaskTimer(plugin, task, delayTicks, periodTicks);
+        Runnable wrapped = watchdog != null ? watchdog.wrapTask(tweakId, task, true) : task;
+        BukkitTask bt = Bukkit.getScheduler().runTaskTimer(plugin, wrapped, delayTicks, periodTicks);
         tasks.add(bt);
         return bt;
     }
 
     public BukkitTask runTaskAsync(Runnable task) {
-        BukkitTask bt = Bukkit.getScheduler().runTaskAsynchronously(plugin, task);
+        Runnable wrapped = watchdog != null ? watchdog.wrapTask(tweakId, task, false) : task;
+        BukkitTask bt = Bukkit.getScheduler().runTaskAsynchronously(plugin, wrapped);
         tasks.add(bt);
         return bt;
     }

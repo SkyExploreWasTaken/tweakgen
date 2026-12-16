@@ -30,8 +30,25 @@ compiler:
   # Optional explicit path to javac if the server JVM is a JRE instead of a JDK.
   # Leave empty to use ToolProvider.getSystemJavaCompiler() (recommended).
   javac-path: ""
-  # Extra classpath entries if tweaks need external plugin JARs.
+  # Automatically include plugins/*.jar on the tweak compiler classpath (e.g. Vault, PlaceholderAPI).
+  auto-scan-plugins: true
+  # Extra classpath entries if tweaks need external JARs outside plugins/.
   extra-classpath: []
+
+sandbox:
+  # Static bytecode scanner blocking dangerous APIs before loading tweaks.
+  enabled: true
+  block-process-exec: true
+  block-reflection: true
+  block-network: true
+  block-raw-io: false
+
+watchdog:
+  # Runtime guard auto-disabling tweaks that throw repeated exceptions or stall ticks.
+  enabled: true
+  max-errors-per-minute: 10
+  max-tick-ms: 50
+  max-slow-ticks: 5
 
 logging:
   # Number of recent server/tweak log lines retained in memory for GET /api/server/logs

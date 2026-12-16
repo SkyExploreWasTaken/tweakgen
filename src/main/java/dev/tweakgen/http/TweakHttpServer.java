@@ -45,6 +45,7 @@ public class TweakHttpServer {
     public interface ServerBridge {
         Map<String, Object> getServerInfo();
         void notifyPlayer(String playerUuid, String message);
+        default void notifyActionBar(String playerUuid, String message) {}
     }
 
     private final String host;
@@ -192,7 +193,10 @@ public class TweakHttpServer {
                 String action = parts[1];
                 if ("claim".equals(action)) {
                     if (requestManager.claim(id)) {
-                        sendJson(ex, 200, requestManager.getRequest(id).orElseThrow());
+                        TweakRequest claimed = requestManager.getRequest(id).orElseThrow();
+                        serverBridge.notifyActionBar(claimed.getRequesterUuid(),
+                                "§e[TweakGen] AI is building your tweak (" + id + ")...");
+                        sendJson(ex, 200, claimed);
                     } else {
                         sendError(ex, 409, "Request cannot be claimed");
                     }

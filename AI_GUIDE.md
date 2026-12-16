@@ -57,6 +57,7 @@ This document teaches an AI coding agent (such as **Claude Code** or **Antigravi
 6. **Submit the tweak** via `POST /api/tweaks`.
 7. **Handle errors**:
    - If `status` is `COMPILE_ERROR`, read the `errors` array, fix the Java code, and resubmit.
+   - If `status` is `SECURITY_VIOLATION`, remove blocked APIs (`Runtime.exec`, `ProcessBuilder`, `System.exit`, reflection, or raw networking) reported in `errors`.
    - If `status` is `RUNTIME_ERROR`, check `GET /api/server/logs?lines=50` for the stack trace, fix, and resubmit.
 
 ### Zero-Token-Burn Watcher Pattern (CLI Coding Agents)
@@ -97,6 +98,7 @@ Every tweak runs inside its own isolated `URLClassLoader` and receives a `TweakC
 - `runTask(runnable)` / `runTaskLater(runnable, delayTicks)` / `runTaskTimer(runnable, delayTicks, periodTicks)` / `runTaskAsync(runnable)` — automatically cancelled on unload
 - `registerRecipe(recipe)` — automatically removed on unload (use `key("my_recipe")` for the `NamespacedKey`)
 - `ctx.getDataFolder()` — per-tweak persistent storage directory
+- `getConfig()` / `saveConfig()` / `reloadConfig()` — per-tweak `config.yml` editable in-game via `/tweak config <id> <key> <value>`
 - `log("...")` — logs to server console & `/api/server/logs`
 
 If your tweak allocates custom resources (threads, sockets, open files), override `onDisable()` to close them.

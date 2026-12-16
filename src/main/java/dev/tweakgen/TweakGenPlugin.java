@@ -6,12 +6,17 @@
 package dev.tweakgen;
 
 import dev.tweakgen.command.TweakCommand;
+import dev.tweakgen.command.TweakGui;
 import dev.tweakgen.http.LogBufferHandler;
 import dev.tweakgen.http.TweakHttpServer;
 import dev.tweakgen.request.RequestManager;
 import dev.tweakgen.request.TweakMode;
 import dev.tweakgen.runtime.TweakCompiler;
 import dev.tweakgen.runtime.TweakManager;
+import dev.tweakgen.security.SecurityPolicy;
+import dev.tweakgen.security.TweakSecurityScanner;
+import dev.tweakgen.security.TweakWatchdog;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.command.PluginCommand;
@@ -20,7 +25,9 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +35,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.logging.Level;
+import java.util.stream.Stream;
 
 /**
  * Main Paper/Purpur plugin entry point for TweakGen.
@@ -48,9 +56,34 @@ public class TweakGenPlugin extends JavaPlugin implements TweakHttpServer.Server
         getLogger().addHandler(logBuffer);
 
         Path dataDir = getDataFolder().toPath();
-        List<String> extraCp = getConfig().getStringList("compiler.extra-classpath");
+        List<String> extraCp = new ArrayList<>(getConfig().getStringList("compiler.extra-classpath"));
+        if (getConfig().getBoolean("compiler.auto-scan-plugins", true)) {
+            scanPluginJars(dataDir.getParent(), extraCp);
+        }
         String javacPath = getConfig().getString("compiler.javac-path", "");
         TweakCompiler compiler = new TweakCompiler(extraCp, javacPath);
+
+        SecurityPolicy policy = new SecurityPolicy(
+                getConfig().getBoolean("sandbox.enabled", true),
+                getConfig().getBoolean("sandbox.block-process-exec", true),
+                getConfig().getBoolean("sandbox.block-reflection", true),
+                getConfig().getBoolean("sandbox.block-network", true),
+                getConfig().getBoolean("sandbox.block-raw-io", false)
+        );
+        TweakSecurityScanner scanner = new TweakSecurityScanner(policy);
+
+        TweakWatchdog watchdog = new TweakWatchdog(
+                getConfig().getBoolean("watchdog.enabled", true),
+                getConfig().getInt("watchdog.max-errors-per-minute", 10),
+                getConfig().getLong("watchdog.max-tick-ms", 50L),
+                getConfig().getInt("watchdog.max-slow-ticks", 5),
+                getLogger(),
+                tweakId -> Bukkit.getScheduler().runTask(this, () -> {
+                    if (tweakManager != null) {
+                        tweakManager.disable(tweakId);
+                    }
+                })
+        );
 
         int maxTweaks = getConfig().getInt("max-active-tweaks", 50);
         tweakManager = new TweakManager(
@@ -59,7 +92,9 @@ public class TweakGenPlugin extends JavaPlugin implements TweakHttpServer.Server
                 dataDir.resolve("tweaks"),
                 compiler,
                 this::runOnMainThread,
-                maxTweaks
+                maxTweaks,
+                scanner,
+                watchdog
         );
 
         TweakMode mode = TweakMode.parse(getConfig().getString("mode", "ADMIN_APPROVED"));
@@ -76,9 +111,12 @@ public class TweakGenPlugin extends JavaPlugin implements TweakHttpServer.Server
             getLogger().log(Level.SEVERE, "Failed to initialize TweakGen state", e);
         }
 
+        TweakGui gui = new TweakGui(this, tweakManager, requestManager);
+        Bukkit.getPluginManager().registerEvents(gui, this);
+
         PluginCommand cmd = getCommand("tweak");
         if (cmd != null) {
-            TweakCommand handler = new TweakCommand(this, tweakManager, requestManager);
+            TweakCommand handler = new TweakCommand(this, tweakManager, requestManager, gui);
             cmd.setExecutor(handler);
             cmd.setTabCompleter(handler);
         }
@@ -128,6 +166,18 @@ public class TweakGenPlugin extends JavaPlugin implements TweakHttpServer.Server
         }
     }
 
+    private void scanPluginJars(Path pluginsDir, List<String> out) {
+        if (pluginsDir == null || !Files.isDirectory(pluginsDir)) {
+            return;
+        }
+        try (Stream<Path> files = Files.list(pluginsDir)) {
+            files.filter(p -> Files.isRegularFile(p) && p.toString().endsWith(".jar"))
+                    .forEach(p -> out.add(p.toAbsolutePath().toString()));
+        } catch (IOException e) {
+            getLogger().log(Level.WARNING, "Failed to scan plugins directory for classpath", e);
+        }
+    }
+
     private <T> T runOnMainThread(java.util.concurrent.Callable<T> task) throws Exception {
         if (Bukkit.isPrimaryThread()) {
             return task.call();
@@ -172,6 +222,23 @@ public class TweakGenPlugin extends JavaPlugin implements TweakHttpServer.Server
                 Player p = Bukkit.getPlayer(uuid);
                 if (p != null && p.isOnline()) {
                     p.sendMessage(message);
+                }
+            });
+        } catch (IllegalArgumentException ignored) {
+        }
+    }
+
+    @Override
+    public void notifyActionBar(String playerUuid, String message) {
+        if (playerUuid == null || "CONSOLE".equals(playerUuid)) {
+            return;
+        }
+        try {
+            UUID uuid = UUID.fromString(playerUuid);
+            Bukkit.getScheduler().runTask(this, () -> {
+                Player p = Bukkit.getPlayer(uuid);
+                if (p != null && p.isOnline()) {
+                    p.sendActionBar(Component.text(message));
                 }
             });
         } catch (IllegalArgumentException ignored) {

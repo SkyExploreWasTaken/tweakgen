@@ -59,6 +59,8 @@ Run unit tests:
 | `/tweak status [id]` | Any | Check status of recent requests or a specific request |
 | `/tweak list` | Any | List installed tweaks and their state |
 | `/tweak info <id>` | Any | Show tweak metadata, version, and author |
+| `/tweak gui` | `tweakgen.admin` | Open interactive chest GUI for tweaks & requests |
+| `/tweak config <id> [key] [val]` | `tweakgen.admin` | View or edit per-tweak `config.yml` and reload |
 | `/tweak approve <reqId>` | `tweakgen.admin` | Approve a `PENDING_APPROVAL` request |
 | `/tweak deny <reqId> [reason]` | `tweakgen.admin` | Deny a request |
 | `/tweak approve-load <id>` | `tweakgen.admin` | Enable a compiled tweak awaiting load approval |
@@ -73,4 +75,4 @@ Run unit tests:
 
 ## Using with Claude Code / Antigravity CLI
 
-Point your AI CLI at [`AI_GUIDE.md`](AI_GUIDE.md) (already referenced in [`CLAUDE.md`](CLAUDE.md)), or run [`scripts/watch-requests.sh`](scripts/watch-requests.sh) as a zero-token-burn background watcher. See [`examples/`](examples) for sample tweaks and [`ROADMAP.md`](ROADMAP.md) for upcoming milestones.
+Point your AI CLI at [`AI_GUIDE.md`](AI_GUIDE.md) (already referenced in [`CLAUDE.md`](CLAUDE.md)), run [`scripts/watch-requests.sh`](scripts/watch-requests.sh) as a zero-token-burn background watcher, or connect via the stdio MCP bridge [`scripts/tweakgen-mcp.py`](scripts/tweakgen-mcp.py). See [`examples/`](examples) for sample tweaks and [`ROADMAP.md`](ROADMAP.md) for milestone details.

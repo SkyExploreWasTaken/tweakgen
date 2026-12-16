@@ -17,14 +17,15 @@
 - [x] Add `examples/` sample tweaks and `CLAUDE.md` agent entrypoint.
 - [x] Add GitHub Actions CI workflow (`.github/workflows/ci.yml`) running `./gradlew test jar`.
 
-## Future Milestones
-- **v1.1 — Safety & Sandboxing**
-  - Bytecode/AST static checks before loading tweaks (block `System.exit`, `Runtime.exec`, reflection abuse, file writes outside `ctx.getDataFolder()`).
-  - Watchdog / TPS guard that auto-disables a tweak if it throws repeated exceptions or stalls the main thread.
-- **v1.2 — In-Game UX & Persistence**
-  - Chest GUI (`/tweak gui`) for browsing installed tweaks, toggling enable/disable, and approving pending requests.
-  - Per-tweak config files (`config.yml` inside `plugins/TweakGen/tweaks/<id>/data/`) editable in-game.
-  - Broadcast/actionbar progress notifications while the AI is working (`IN_PROGRESS`).
-- **v1.3 — Ecosystem**
-  - Optional MCP (Model Context Protocol) server wrapper alongside the HTTP API.
-  - Multi-file dependency resolution from `plugins/` (e.g. Vault, PlaceholderAPI) with auto-detected classpath.
+## v1.1 — Safety & Sandboxing (Completed)
+- [x] Bytecode static scanner (`TweakSecurityScanner`) inspecting `.class` constant pools before loading to block `System.exit`, `Runtime.exec`, `ProcessBuilder`, reflection abuse, classloader creation, and unauthorized networking.
+- [x] Runtime `TweakWatchdog` auto-disabling tweaks that exceed per-minute exception thresholds or stall the main thread.
+
+## v1.2 — In-Game UX & Persistence (Completed)
+- [x] Interactive 54-slot chest GUI (`/tweak gui`) for toggling tweaks, rolling back versions, and approving/denying pending requests.
+- [x] Per-tweak YAML config (`ctx.getConfig()`, `saveConfig()`, `reloadConfig()`) and in-game `/tweak config <id> [key] [value]`.
+- [x] ActionBar progress notifications sent to online requesters when the AI claims a request.
+
+## v1.3 — Ecosystem (Completed)
+- [x] Zero-dependency stdio MCP server bridge (`scripts/tweakgen-mcp.py`) exposing TweakGen's HTTP API as MCP tools.
+- [x] Automatic `plugins/*.jar` classpath scanning (`compiler.auto-scan-plugins: true`).

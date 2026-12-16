@@ -7,6 +7,7 @@ package dev.tweakgen.api;
 
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.CommandExecutor;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.Recipe;
 import org.bukkit.scheduler.BukkitTask;
@@ -63,5 +64,17 @@ public abstract class BaseTweak implements Tweak {
 
     protected void log(String message) {
         ctx.log(message);
+    }
+
+    protected YamlConfiguration getConfig() {
+        return ctx.getConfig();
+    }
+
+    protected void saveConfig() {
+        ctx.saveConfig();
+    }
+
+    protected void reloadConfig() {
+        ctx.reloadConfig();
     }
 }

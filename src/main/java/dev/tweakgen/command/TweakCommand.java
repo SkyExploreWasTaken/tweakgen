@@ -32,18 +32,20 @@ public class TweakCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> PLAYER_SUBS = List.of("request", "status", "list", "info");
     private static final List<String> ADMIN_SUBS = List.of(
-            "request", "status", "list", "info", "enable", "disable", "unload",
+            "request", "status", "list", "info", "gui", "config", "enable", "disable", "unload",
             "delete", "rollback", "approve", "approve-load", "deny", "mode", "reload"
     );
 
     private final TweakGenPlugin plugin;
     private final TweakManager tweakManager;
     private final RequestManager requestManager;
+    private final TweakGui gui;
 
-    public TweakCommand(TweakGenPlugin plugin, TweakManager tweakManager, RequestManager requestManager) {
+    public TweakCommand(TweakGenPlugin plugin, TweakManager tweakManager, RequestManager requestManager, TweakGui gui) {
         this.plugin = plugin;
         this.tweakManager = tweakManager;
         this.requestManager = requestManager;
+        this.gui = gui;
     }
 
     @Override
@@ -59,6 +61,8 @@ public class TweakCommand implements CommandExecutor, TabCompleter {
             case "status" -> handleStatus(sender, args);
             case "list" -> handleList(sender);
             case "info" -> handleInfo(sender, args);
+            case "gui" -> handleGui(sender);
+            case "config" -> handleConfig(sender, args);
             case "enable", "approve-load" -> handleEnable(sender, args);
             case "disable", "unload" -> handleDisable(sender, args);
             case "delete" -> handleDelete(sender, args);
@@ -169,6 +173,67 @@ public class TweakCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    private void handleGui(CommandSender sender) {
+        if (!requireAdmin(sender)) return;
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("§c[TweakGen] Only players can open the GUI.");
+            return;
+        }
+        gui.open(player);
+    }
+
+    private void handleConfig(CommandSender sender, String[] args) {
+        if (!requireAdmin(sender) || !requireArg(sender, args, 2, "/tweak config <id> [key] [value]")) return;
+        String id = args[1];
+        if (tweakManager.getMeta(id) == null) {
+            sender.sendMessage("§c[TweakGen] Unknown tweak: " + id);
+            return;
+        }
+        java.nio.file.Path cfgPath = plugin.getDataFolder().toPath().resolve("tweaks").resolve(id).resolve("data").resolve("config.yml");
+        org.bukkit.configuration.file.YamlConfiguration cfg = java.nio.file.Files.isRegularFile(cfgPath)
+                ? org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(cfgPath.toFile())
+                : new org.bukkit.configuration.file.YamlConfiguration();
+        if (args.length == 2) {
+            if (cfg.getKeys(true).isEmpty()) {
+                sender.sendMessage("§7[TweakGen] No config keys set for " + id);
+                return;
+            }
+            sender.sendMessage("§6[TweakGen] Config for " + id + ":");
+            for (String k : cfg.getKeys(true)) {
+                if (!cfg.isConfigurationSection(k)) {
+                    sender.sendMessage("§f- " + k + ": §7" + cfg.get(k));
+                }
+            }
+            return;
+        }
+        if (args.length == 3) {
+            sender.sendMessage("§6[TweakGen] " + id + "." + args[2] + " = §f" + cfg.get(args[2]));
+            return;
+        }
+        String rawVal = String.join(" ", Arrays.copyOfRange(args, 3, args.length));
+        Object parsed = parseScalar(rawVal);
+        cfg.set(args[2], parsed);
+        try {
+            java.nio.file.Files.createDirectories(cfgPath.getParent());
+            cfg.save(cfgPath.toFile());
+            sender.sendMessage("§a[TweakGen] Set " + id + "." + args[2] + " = " + parsed);
+            if (tweakManager.isLoaded(id)) {
+                tweakManager.enable(id);
+                sender.sendMessage("§a[TweakGen] Reloaded tweak " + id + " to apply config.");
+            }
+        } catch (java.io.IOException e) {
+            sender.sendMessage("§c[TweakGen] Failed to save config: " + e.getMessage());
+        }
+    }
+
+    private Object parseScalar(String raw) {
+        if ("true".equalsIgnoreCase(raw)) return true;
+        if ("false".equalsIgnoreCase(raw)) return false;
+        try { return Integer.parseInt(raw); } catch (NumberFormatException ignored) {}
+        try { return Double.parseDouble(raw); } catch (NumberFormatException ignored) {}
+        return raw;
+    }
+
     private void handleEnable(CommandSender sender, String[] args) {
         if (!requireAdmin(sender) || !requireArg(sender, args, 2, "/tweak enable <id>")) return;
         TweakOperationResult res = tweakManager.enable(args[1]);
@@ -276,6 +341,8 @@ public class TweakCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§f/tweak list §7- List installed tweaks");
         sender.sendMessage("§f/tweak info <id> §7- Show tweak details");
         if (sender.hasPermission("tweakgen.admin") || sender.isOp()) {
+            sender.sendMessage("§f/tweak gui §7- Open management chest GUI");
+            sender.sendMessage("§f/tweak config <id> [key] [val] §7- Edit tweak config");
             sender.sendMessage("§f/tweak approve|deny <reqId> §7- Approve/deny pending request");
             sender.sendMessage("§f/tweak enable|disable|rollback|delete <id> §7- Manage tweaks");
             sender.sendMessage("§f/tweak mode [mode] §7- View or change request mode");
@@ -309,7 +376,7 @@ public class TweakCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2) {
             String sub = args[0].toLowerCase();
-            if ("info".equals(sub) || (List.of("enable", "disable", "unload", "delete", "rollback", "approve-load").contains(sub) && isAdmin)) {
+            if ("info".equals(sub) || (List.of("config", "enable", "disable", "unload", "delete", "rollback", "approve-load").contains(sub) && isAdmin)) {
                 return tweakManager.listMetas().stream().map(TweakMeta::getId)
                         .filter(id -> id.startsWith(args[1])).toList();
             }
