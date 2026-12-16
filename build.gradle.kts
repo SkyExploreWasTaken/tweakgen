@@ -27,6 +27,10 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+tasks.processResources {
+    from(rootProject.file("AI_GUIDE.md"))
+}
+
 tasks.test {
     useJUnitPlatform()
 }

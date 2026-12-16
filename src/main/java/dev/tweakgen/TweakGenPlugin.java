@@ -26,6 +26,8 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -140,6 +142,7 @@ public class TweakGenPlugin extends JavaPlugin implements TweakHttpServer.Server
             } catch (IOException e) {
                 getLogger().log(Level.SEVERE, "Failed to start TweakGen HTTP server on " + host + ":" + port, e);
             }
+            exportAiGuideIfMissing(host, port);
         }
 
         getLogger().info("TweakGen enabled in mode " + requestManager.getMode().name());
@@ -169,6 +172,25 @@ public class TweakGenPlugin extends JavaPlugin implements TweakHttpServer.Server
         requestManager.setMaxRequestsPerHour(getConfig().getInt("max-requests-per-hour", 5));
         if (httpServer != null) {
             httpServer.setRequireLoadApproval(getConfig().getBoolean("require-load-approval", false));
+        }
+    }
+
+    private void exportAiGuideIfMissing(String host, int port) {
+        Path target = Bukkit.getWorldContainer().toPath().resolve("AI_GUIDE.md");
+        if (Files.exists(target)) {
+            return;
+        }
+        try (InputStream in = getResource("AI_GUIDE.md")) {
+            if (in == null) {
+                return;
+            }
+            String content = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            String connectHost = "0.0.0.0".equals(host) ? "127.0.0.1" : host;
+            content = content.replace("127.0.0.1:29483", connectHost + ":" + port);
+            Files.writeString(target, content, StandardCharsets.UTF_8);
+            getLogger().info("Generated AI_GUIDE.md at " + target.toAbsolutePath());
+        } catch (IOException e) {
+            getLogger().log(Level.WARNING, "Failed to generate AI_GUIDE.md", e);
         }
     }
 
