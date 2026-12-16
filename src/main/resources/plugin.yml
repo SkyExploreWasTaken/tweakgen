@@ -17,3 +17,6 @@ permissions:
   tweakgen.admin:
     description: Allows approving, denying, unloading, rolling back tweaks and changing modes
     default: op
+  tweakgen.bypass:
+    description: Bypasses request cooldown and hourly rate limit
+    default: op

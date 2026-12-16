@@ -15,7 +15,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,17 +39,24 @@ public class RequestManager {
     private final Logger logger;
     private final Map<String, TweakRequest> requests = new LinkedHashMap<>();
     private final Map<String, Long> lastRequestEpochMs = new ConcurrentHashMap<>();
+    private final Map<String, Deque<Long>> hourlyRequestTimestampsMs = new ConcurrentHashMap<>();
     private final AtomicInteger counter = new AtomicInteger(0);
     private final Object queueLock = new Object();
 
     private volatile TweakMode mode;
     private volatile int cooldownSeconds;
+    private volatile int maxRequestsPerHour;
 
     public RequestManager(Path storageFile, Logger logger, TweakMode initialMode, int cooldownSeconds) {
+        this(storageFile, logger, initialMode, cooldownSeconds, 5);
+    }
+
+    public RequestManager(Path storageFile, Logger logger, TweakMode initialMode, int cooldownSeconds, int maxRequestsPerHour) {
         this.storageFile = storageFile;
         this.logger = logger;
         this.mode = initialMode;
         this.cooldownSeconds = cooldownSeconds;
+        this.maxRequestsPerHour = maxRequestsPerHour;
     }
 
     public void load() throws IOException {
@@ -89,8 +98,16 @@ public class RequestManager {
         this.cooldownSeconds = cooldownSeconds;
     }
 
-    public long getRemainingCooldownSeconds(String requesterKey, boolean isOp) {
-        if (isOp || cooldownSeconds <= 0) {
+    public void setMaxRequestsPerHour(int maxRequestsPerHour) {
+        this.maxRequestsPerHour = maxRequestsPerHour;
+    }
+
+    public int getMaxRequestsPerHour() {
+        return maxRequestsPerHour;
+    }
+
+    public long getRemainingCooldownSeconds(String requesterKey, boolean privileged) {
+        if (privileged || cooldownSeconds <= 0) {
             return 0;
         }
         Long last = lastRequestEpochMs.get(requesterKey);
@@ -99,6 +116,28 @@ public class RequestManager {
         }
         long elapsedSec = (System.currentTimeMillis() - last) / 1000L;
         return Math.max(0, cooldownSeconds - elapsedSec);
+    }
+
+    /**
+     * Returns 0 if allowed, or seconds remaining until the oldest request exits the 1-hour sliding window.
+     */
+    public long getRemainingHourlyLimitSeconds(String requesterKey, boolean privileged) {
+        if (privileged || maxRequestsPerHour <= 0 || requesterKey == null) {
+            return 0;
+        }
+        Deque<Long> timestamps = hourlyRequestTimestampsMs.computeIfAbsent(requesterKey, k -> new ArrayDeque<>());
+        long now = System.currentTimeMillis();
+        long cutoff = now - 3_600_000L;
+        synchronized (timestamps) {
+            while (!timestamps.isEmpty() && timestamps.peekFirst() <= cutoff) {
+                timestamps.removeFirst();
+            }
+            if (timestamps.size() < maxRequestsPerHour) {
+                return 0;
+            }
+            long oldest = timestamps.peekFirst();
+            return Math.max(1L, (oldest + 3_600_000L - now + 999L) / 1000L);
+        }
     }
 
     public TweakRequest createRequest(String requesterName, String requesterUuid, boolean isOp, String prompt) {
@@ -111,7 +150,12 @@ public class RequestManager {
             TweakRequest req = new TweakRequest(id, requesterName, requesterUuid, isOp, prompt, currentMode, initialStatus);
             requests.put(id, req);
             if (requesterUuid != null) {
-                lastRequestEpochMs.put(requesterUuid, System.currentTimeMillis());
+                long now = System.currentTimeMillis();
+                lastRequestEpochMs.put(requesterUuid, now);
+                Deque<Long> timestamps = hourlyRequestTimestampsMs.computeIfAbsent(requesterUuid, k -> new ArrayDeque<>());
+                synchronized (timestamps) {
+                    timestamps.addLast(now);
+                }
             }
             saveQuietly();
             if (initialStatus == RequestStatus.QUEUED) {

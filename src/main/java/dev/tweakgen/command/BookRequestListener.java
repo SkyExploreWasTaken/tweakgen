@@ -127,9 +127,17 @@ public class BookRequestListener implements Listener {
             return false;
         }
         String key = player.getUniqueId().toString();
-        long cooldown = requestManager.getRemainingCooldownSeconds(key, isOp);
+        boolean privileged = isOp || player.hasPermission("tweakgen.admin") || player.hasPermission("tweakgen.bypass");
+        long cooldown = requestManager.getRemainingCooldownSeconds(key, privileged);
         if (cooldown > 0) {
             player.sendMessage("§c[TweakGen] Please wait " + cooldown + "s before submitting another request.");
+            return false;
+        }
+        long hourlyWait = requestManager.getRemainingHourlyLimitSeconds(key, privileged);
+        if (hourlyWait > 0) {
+            long mins = Math.max(1, (hourlyWait + 59) / 60);
+            player.sendMessage("§c[TweakGen] Hourly limit (" + requestManager.getMaxRequestsPerHour()
+                    + "/hour) reached. Try again in ~" + mins + "m.");
             return false;
         }
 

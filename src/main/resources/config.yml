@@ -15,6 +15,9 @@ require-load-approval: false
 # Cooldown in seconds between /tweak request commands per non-OP player.
 request-cooldown-seconds: 30
 
+# Maximum number of requests per hour per unprivileged player (0 = unlimited).
+max-requests-per-hour: 5
+
 # Maximum number of active tweaks allowed simultaneously (0 = unlimited).
 max-active-tweaks: 50
 

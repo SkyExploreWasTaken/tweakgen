@@ -103,7 +103,8 @@ public class TweakGenPlugin extends JavaPlugin implements TweakHttpServer.Server
             mode = TweakMode.ADMIN_APPROVED;
         }
         int cooldown = getConfig().getInt("request-cooldown-seconds", 30);
-        requestManager = new RequestManager(dataDir.resolve("requests.json"), getLogger(), mode, cooldown);
+        int maxPerHour = getConfig().getInt("max-requests-per-hour", 5);
+        requestManager = new RequestManager(dataDir.resolve("requests.json"), getLogger(), mode, cooldown, maxPerHour);
 
         try {
             requestManager.load();
@@ -165,6 +166,7 @@ public class TweakGenPlugin extends JavaPlugin implements TweakHttpServer.Server
             requestManager.setMode(mode);
         }
         requestManager.setCooldownSeconds(getConfig().getInt("request-cooldown-seconds", 30));
+        requestManager.setMaxRequestsPerHour(getConfig().getInt("max-requests-per-hour", 5));
         if (httpServer != null) {
             httpServer.setRequireLoadApproval(getConfig().getBoolean("require-load-approval", false));
         }

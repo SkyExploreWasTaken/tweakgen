@@ -43,4 +43,16 @@ class RequestManagerTest {
         assertEquals(RequestStatus.COMPLETED, persisted.get().getStatus());
         assertEquals("fast-minecart", persisted.get().getTweakId());
     }
+
+    @Test
+    void hourlyLimitBlocksUnprivilegedAfterFiveRequests() {
+        RequestManager rm = new RequestManager(tempDir.resolve("req-limit.json"), Logger.getLogger("RateLimitTest"), TweakMode.EVERYONE, 0, 5);
+        for (int i = 0; i < 5; i++) {
+            assertEquals(0, rm.getRemainingHourlyLimitSeconds("player-1", false));
+            rm.createRequest("Steve", "player-1", false, "Tweak " + i);
+        }
+        assertTrue(rm.getRemainingHourlyLimitSeconds("player-1", false) > 0);
+        // Privileged players bypass the hourly limit
+        assertEquals(0, rm.getRemainingHourlyLimitSeconds("player-1", true));
+    }
 }

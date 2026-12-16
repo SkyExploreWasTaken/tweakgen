@@ -113,9 +113,17 @@ public class TweakCommand implements CommandExecutor, TabCompleter {
         }
 
         String requesterKey = sender instanceof Player p ? p.getUniqueId().toString() : "CONSOLE";
-        long cooldown = requestManager.getRemainingCooldownSeconds(requesterKey, isOp);
+        boolean privileged = isOp || sender.hasPermission("tweakgen.admin") || sender.hasPermission("tweakgen.bypass");
+        long cooldown = requestManager.getRemainingCooldownSeconds(requesterKey, privileged);
         if (cooldown > 0) {
             sender.sendMessage("§c[TweakGen] Please wait " + cooldown + "s before submitting another request.");
+            return;
+        }
+        long hourlyWait = requestManager.getRemainingHourlyLimitSeconds(requesterKey, privileged);
+        if (hourlyWait > 0) {
+            long mins = Math.max(1, (hourlyWait + 59) / 60);
+            sender.sendMessage("§c[TweakGen] Hourly limit (" + requestManager.getMaxRequestsPerHour()
+                    + "/hour) reached. Try again in ~" + mins + "m.");
             return;
         }
 
